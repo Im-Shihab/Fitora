@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model users {
+  id BigInt @id @default(autoincrement())
+  email String @unique
+  password_hash String
+  role user_role @default(customer)
+  status user_status @default(active)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  user_profiles user_profiles?
+  products products[]
+  cart_items cart_items[]
+  wishlist_items wishlist_items[]
+  orders orders[]
+  order_items order_items[]
+  shipments shipments[]
+  reviews reviews[]
+  conversations_conversations_customer_idTousers conversations[] @relation("conversations_customer_idTousers")
+  conversations_conversations_seller_idTousers conversations[] @relation("conversations_seller_idTousers")
+  messages messages[]
+  browsing_events browsing_events[]
+  user_preferences user_preferences[]
+  recommendations recommendations[]
+}
+
+model user_profiles {
+  user_id BigInt @id
+  full_name String
+  phone String?
+  avatar_url String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model categories {
+  id BigInt @id @default(autoincrement())
+  parent_id BigInt?
+  name String
+  slug String @unique
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  categories_categories_parent_idTocategories categories? @relation("categories_parent_idTocategories", fields: [parent_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  other_categories_categories_parent_idTocategories categories[] @relation("categories_parent_idTocategories")
+  products products[]
+  user_preferences user_preferences[]
+  @@index([parent_id], map: "categories_parent_id_idx")
+}
+
+model products {
+  id BigInt @id @default(autoincrement())
+  seller_id BigInt
+  category_id BigInt
+  name String
+  slug String @unique
+  description String @default("")
+  base_price Decimal @db.Decimal(12,2)
+  status product_status @default(draft)
+  is_featured Boolean @default(false)
+  search Unsupported("tsvector")?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [seller_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  categories categories @relation(fields: [category_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  product_variants product_variants[]
+  product_images product_images[]
+  product_models product_models[]
+  wishlist_items wishlist_items[]
+  reviews reviews[]
+  browsing_events browsing_events[]
+  product_similarities_product_similarities_product_idToproducts product_similarities[] @relation("product_similarities_product_idToproducts")
+  product_similarities_product_similarities_similar_product_idToproducts product_similarities[] @relation("product_similarities_similar_product_idToproducts")
+  recommendations recommendations[]
+  @@index([seller_id], map: "products_seller_id_idx")
+  @@index([search], map: "products_search_idx", type: Gin)
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "products_name_idx", type: Gin)
+}
+
+model product_variants {
+  id BigInt @id @default(autoincrement())
+  product_id BigInt
+  size String
+  color String
+  sku String @unique
+  price_override Decimal? @db.Decimal(12,2)
+  stock_qty Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  cart_items cart_items[]
+  order_items order_items[]
+  @@unique([product_id, size, color])
+}
+
+model product_images {
+  id BigInt @id @default(autoincrement())
+  product_id BigInt
+  color String @default("")
+  url String
+  position Int @default(0)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@index([product_id, position], map: "product_images_product_id_position_idx")
+}
+
+model product_models {
+  id BigInt @id @default(autoincrement())
+  product_id BigInt
+  color String @default("")
+  model_url String
+  poster_url String?
+  file_size BigInt?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@unique([product_id, color])
+}
+
+model cart_items {
+  user_id BigInt
+  variant_id BigInt
+  quantity Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_variants product_variants @relation(fields: [variant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([user_id, variant_id])
+  @@index([variant_id], map: "cart_items_variant_id_idx")
+}
+
+model wishlist_items {
+  user_id BigInt
+  product_id BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([user_id, product_id])
+  @@index([product_id], map: "wishlist_items_product_id_idx")
+}
+
+model orders {
+  id BigInt @id @default(autoincrement())
+  customer_id BigInt
+  status order_status @default(pending)
+  subtotal Decimal @db.Decimal(12,2)
+  shipping_fee Decimal @default(0) @db.Decimal(12,2)
+  total Decimal @db.Decimal(12,2)
+  currency String @default("BDT") @db.Char(3)
+  recipient_name String
+  phone String
+  address_line String
+  city String
+  postal_code String?
+  idempotency_key String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [customer_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  order_items order_items[]
+  payments payments[]
+  shipments shipments[]
+  @@unique([customer_id, idempotency_key])
+  @@index([customer_id, created_at(sort: Desc)], map: "orders_customer_id_created_at_idx")
+  @@index([status, created_at(sort: Desc)], map: "orders_status_created_at_idx")
+}
+
+model order_items {
+  id BigInt @id @default(autoincrement())
+  order_id BigInt
+  variant_id BigInt
+  seller_id BigInt
+  product_name String
+  size String
+  color String
+  unit_price Decimal @db.Decimal(12,2)
+  quantity Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  orders orders @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product_variants product_variants @relation(fields: [variant_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  users users @relation(fields: [seller_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([order_id], map: "order_items_order_id_idx")
+  @@index([variant_id], map: "order_items_variant_id_idx")
+  @@index([seller_id], map: "order_items_seller_id_idx")
+}
+
+model payments {
+  id BigInt @id @default(autoincrement())
+  order_id BigInt
+  provider String
+  provider_ref String
+  amount Decimal @db.Decimal(12,2)
+  status payment_status @default(pending)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  orders orders @relation(fields: [order_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([provider, provider_ref])
+  @@index([order_id], map: "payments_order_id_idx")
+}
+
+model shipments {
+  id BigInt @id @default(autoincrement())
+  order_id BigInt
+  seller_id BigInt
+  status shipment_status @default(pending)
+  carrier String?
+  tracking_number String?
+  delivered_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  orders orders @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users users @relation(fields: [seller_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([order_id, seller_id])
+  @@index([seller_id, status], map: "shipments_seller_id_status_idx")
+}
+
+model reviews {
+  id BigInt @id @default(autoincrement())
+  user_id BigInt
+  product_id BigInt
+  rating Int @db.SmallInt
+  comment String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  products products @relation(fields: [product_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([user_id, product_id])
+  @@index([product_id, created_at(sort: Desc)], map: "reviews_product_id_created_at_idx")
+}
+
+model conversations {
+  id BigInt @id @default(autoincrement())
+  customer_id BigInt
+  seller_id BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  users_conversations_customer_idTousers users @relation("conversations_customer_idTousers", fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_conversations_seller_idTousers users @relation("conversations_seller_idTousers", fields: [seller_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  messages messages[]
+  @@unique([customer_id, seller_id])
+  @@index([seller_id], map: "conversations_seller_id_idx")
+}
+
+model messages {
+  id BigInt @id @default(autoincrement())
+  conversation_id BigInt
+  sender_id BigInt
+  body String
+  read_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  conversations conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users users @relation(fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@index([conversation_id, created_at(sort: Desc), id(sort: Desc)], map: "messages_conversation_id_created_at_id_idx")
+}
+
+model browsing_events {
+  id BigInt @id @default(autoincrement())
+  user_id BigInt
+  product_id BigInt
+  event_type String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@index([user_id, created_at(sort: Desc)], map: "browsing_events_user_id_created_at_idx")
+  @@index([product_id], map: "browsing_events_product_id_idx")
+}
+
+model user_preferences {
+  user_id BigInt
+  category_id BigInt
+  weight Float @default(0) @db.Real
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  categories categories @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([user_id, category_id])
+  @@index([category_id], map: "user_preferences_category_id_idx")
+}
+
+model product_similarities {
+  product_id BigInt
+  similar_product_id BigInt
+  score Float @db.Real
+  products_product_similarities_product_idToproducts products @relation("product_similarities_product_idToproducts", fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products_product_similarities_similar_product_idToproducts products @relation("product_similarities_similar_product_idToproducts", fields: [similar_product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([product_id, similar_product_id])
+  @@index([product_id, score(sort: Desc)], map: "product_similarities_product_id_score_idx")
+  @@index([similar_product_id], map: "product_similarities_similar_product_id_idx")
+}
+
+model recommendations {
+  user_id BigInt
+  product_id BigInt
+  score Float @db.Real
+  reason String?
+  generated_at DateTime @default(now()) @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  products products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([user_id, product_id])
+  @@index([user_id, score(sort: Desc)], map: "recommendations_user_id_score_idx")
+  @@index([product_id], map: "recommendations_product_id_idx")
+}
+
+enum order_status {
+  pending
+  paid
+  processing
+  completed
+  cancelled
+}
+
+enum payment_status {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
+enum product_status {
+  draft
+  active
+  archived
+}
+
+enum shipment_status {
+  pending
+  shipped
+  delivered
+  returned
+}
+
+enum user_role {
+  customer
+  seller
+  admin
+}
+
+enum user_status {
+  active
+  disabled
+}
